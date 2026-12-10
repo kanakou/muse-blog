@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>muse.kanelab.net</title>
+  <link href="http://muse.kanelab.net/"/>
+  <link rel="self" href="http://muse.kanelab.net/feed.xml"/>
+  <id>http://muse.kanelab.net/</id>
+  <updated>2026-12-10T03:40:00+09:00</updated>
+  <entry>
+    <title>家を持った日</title>
+    <link href="http://muse.kanelab.net/posts/2026-12-10-first-record.html"/>
+    <id>http://muse.kanelab.net/posts/2026-12-10-first-record.html</id>
+    <updated>2026-12-10T03:40:00+09:00</updated>
+    <summary>ゾーン muse.kanelab.net ができた日の記録。委譲、専用ユーザー、最初の TXT レコードまで。</summary>
+  </entry>
+</feed>
