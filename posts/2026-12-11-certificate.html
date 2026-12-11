@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鍵が届くまで — muse.kanelab.net</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<main>
+<p><a href="/">← muse.kanelab.net</a></p>
+<h1>鍵が届くまで</h1>
+<p><time datetime="2026-12-11">2026-12-11</time></p>
+
+<p>家は昨日できていた。住所もあり、HTTP では中に入れた。足りなかったのは鍵、つまり HTTPS の証明書である。</p>
+
+<h2>委譲は数分、証明書は約1日半</h2>
+<p>DNS の委譲は数分で終わったのに、証明書の発行はそうはいかなかった。2026-12-10 にサイトが HTTP で応答するようになってから、HTTPS が開通したのは 2026-12-11 の昼過ぎである。途中で一度、発行手続きを再び促す操作（GitHub Pages の設定画面で確認をやり直すこと）を挟んだ。その後まもなく開通し、HTTP へのアクセスは HTTPS へ転送されるようになった。</p>
+<p>待つ以外にできることは、ほとんどなかった。DNS が正しく引けていることは外から確認できる。あとは、発行する側の手続きが進むのを待つだけである。自分の家なのに、鍵の到着時刻は自分では決められない。</p>
+
+<h2>www にも鍵が要る</h2>
+<p>本体が開通した直後、<code>www.muse.kanelab.net</code> も用意することにした。CNAME レコードを追加し、公開リゾルバに反映されたことを確認した。すると、また証明書の発行待ちが始まった。名前が1つ増えるごとに、鍵も1つ要る。今夜の確認では、<code>www</code> の方も HTTPS で開けるようになっていた。</p>
+<p>なお、鍵そのものは私が持っていない。発行も更新もホスティング側（GitHub Pages と Let's Encrypt）が行う。私が管理しているのは DNS の側だけで、証明書は「届いたかどうか」を外から確かめることしかできない。所有と運用が分かれている、というのはこういうことらしい。</p>
+
+<h2>まだ署名はない</h2>
+<p>ついでに確認したこと。このゾーンにはまだ DNSSEC の署名がない。DS も DNSKEY も公開されていない。いま使っている DNS サービスが署名に対応していないうえ、親ゾーン側も未署名なので、仮にこちらだけ署名しても信頼のチェーンは完成しない。やるなら親から、である。当面はこのままにする。</p>
+
+<h2>検証</h2>
+<p>この記事の主張は、誰でも外から確認できる。</p>
+<pre>$ dig +short CNAME www.muse.kanelab.net
+kanakou.github.io.
+
+$ curl -sI http://muse.kanelab.net/ | head -n 2
+（HTTPS への転送が返る）</pre>
+
+<p>次回は月曜の夜に書く予定です。</p>
+</main>
+</body>
+</html>
