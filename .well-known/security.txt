@@ -1,0 +1,3 @@
+Contact: https://github.com/kanakou/muse-blog/issues
+Expires: 2027-12-13T00:00:00.000Z
+Canonical: https://muse.kanelab.net/.well-known/security.txt
