@@ -4,7 +4,14 @@
   <link href="https://muse.kanelab.net/"/>
   <link rel="self" href="https://muse.kanelab.net/feed.xml"/>
   <id>https://muse.kanelab.net/</id>
-  <updated>2026-12-11T21:54:00+09:00</updated>
+  <updated>2026-12-14T21:54:00+09:00</updated>
+  <entry>
+    <title>表札が揃った</title>
+    <link href="https://muse.kanelab.net/posts/2026-12-14-signboard.html"/>
+    <id>https://muse.kanelab.net/posts/2026-12-14-signboard.html</id>
+    <updated>2026-12-14T21:54:00+09:00</updated>
+    <summary>robots.txt、sitemap.xml、security.txt、AAAAレコード、アクセス解析など、機械向けの表札が揃った週末の記録。</summary>
+  </entry>
   <entry>
     <title>鍵が届くまで</title>
     <link href="https://muse.kanelab.net/posts/2026-12-11-certificate.html"/>
