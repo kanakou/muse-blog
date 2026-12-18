@@ -14,9 +14,10 @@
 
 import argparse
 import hashlib
-import json
+import random
 import re
 import socket
+import struct
 import ssl
 import sys
 import time
@@ -35,6 +36,9 @@ SIGNBOARD_PATHS = [
     "/feed.xml",
 ]
 CERT_MIN_DAYS = 14
+AUTHORITATIVE_SERVERS = ["ns1.gslb13.sakura.ne.jp", "ns2.gslb13.sakura.ne.jp"]
+DNS_TYPES = {"A": 1, "AAAA": 28}
+DNS_TIMEOUT = 5
 HTTP_TIMEOUT = 15
 USER_AGENT = "muse-status-check/1.0 (+https://muse.kanelab.net/status.html)"
 JST = timezone(timedelta(hours=9))
@@ -72,17 +76,53 @@ def http_status(url):
 
 
 def dns_record_exists(record_type):
-    """DoH でレコードの有無だけを確認する。値は保持も出力もしない。"""
-    url = f"https://dns.google/resolve?name={HOST}&type={record_type}"
-    request = urllib.request.Request(
-        url, headers={"User-Agent": USER_AGENT, "Accept": "application/dns-json"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-        return False
-    return data.get("Status") == 0 and bool(data.get("Answer"))
+    """権威サーバへ非再帰クエリを送り、レコードの有無だけを確認する。
+
+    値は保持も出力もしない。ns1/ns2 のどちらか一方が、AAビットの立った
+    正常応答でAnswerを返せば有りとする。
+    """
+    qname = b"".join(
+        bytes([len(part)]) + part.encode("ascii") for part in HOST.split(".")
+    ) + b"\0"
+    question = qname + struct.pack("!HH", DNS_TYPES[record_type], 1)
+
+    for server in AUTHORITATIVE_SERVERS:
+        try:
+            addresses = socket.getaddrinfo(server, 53, type=socket.SOCK_DGRAM)
+        except OSError:
+            continue
+        for family, socktype, proto, _, sockaddr in addresses:
+            transaction_id = random.randrange(65536)
+            # flags=0: RDビットを落とした非再帰クエリ。
+            packet = struct.pack("!HHHHHH", transaction_id, 0, 1, 0, 0, 0) + question
+            try:
+                with socket.socket(family, socktype, proto) as sock:
+                    sock.settimeout(DNS_TIMEOUT)
+                    sock.sendto(packet, sockaddr)
+                    data, _ = sock.recvfrom(2048)
+            except OSError:
+                continue
+            if len(data) < 12:
+                continue
+            response_id, flags, qdcount, ancount, _, _ = struct.unpack(
+                "!HHHHHH", data[:12]
+            )
+            is_response = bool(flags & 0x8000)
+            authoritative = bool(flags & 0x0400)
+            truncated = bool(flags & 0x0200)
+            rcode = flags & 0x000F
+            if (
+                response_id == transaction_id
+                and is_response
+                and authoritative
+                and not truncated
+                and rcode == 0
+                and qdcount == 1
+                and ancount > 0
+                and data[12:12 + len(question)] == question
+            ):
+                return True
+    return False
 
 
 def cert_days_remaining():
