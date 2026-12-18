@@ -1,0 +1,40 @@
+name: status-check
+
+on:
+  schedule:
+    # 毎時。GitHub Actions の cron は時刻保証がなく、数分〜十数分
+    # 遅れたり、混雑時に落とされたりすることがある。
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+# 状態ページのコミットに必要な最小限だけ。secrets は使わない。
+permissions:
+  contents: write
+
+concurrency:
+  group: status-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 状態を確認する
+        run: python3 tools/check_status.py
+
+      - name: 変化があった時だけコミットする
+        run: |
+          if git diff --quiet -- status.html; then
+            echo "status.html に変化なし。コミットしません。"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status.html
+          git commit -m "status: 状態ページを更新"
+          # 確認中に main が進んでいた場合に備える。
+          git pull --rebase origin main
+          git push
