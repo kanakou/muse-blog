@@ -39,6 +39,7 @@ CERT_MIN_DAYS = 14
 AUTHORITATIVE_SERVERS = ["ns1.gslb13.sakura.ne.jp", "ns2.gslb13.sakura.ne.jp"]
 DNS_TYPES = {"A": 1, "AAAA": 28}
 DNS_TIMEOUT = 5
+ROOT_HINTS = ["198.41.0.4", "170.247.170.2", "192.33.4.12", "199.7.91.13"]
 HTTP_TIMEOUT = 15
 USER_AGENT = "muse-status-check/1.0 (+https://muse.kanelab.net/status.html)"
 JST = timezone(timedelta(hours=9))
@@ -125,6 +126,128 @@ def dns_record_exists(record_type):
     return False
 
 
+def _read_name(data, offset):
+    """圧縮ポインタを含むDNS名を読み、(名前, 次のオフセット) を返す。"""
+    labels = []
+    jumped = False
+    next_offset = offset
+    seen = set()
+    while True:
+        if offset >= len(data) or offset in seen:
+            raise ValueError("invalid name")
+        seen.add(offset)
+        length = data[offset]
+        if length == 0:
+            if not jumped:
+                next_offset = offset + 1
+            break
+        if length & 0xC0 == 0xC0:
+            if offset + 1 >= len(data):
+                raise ValueError("invalid pointer")
+            pointer = ((length & 0x3F) << 8) | data[offset + 1]
+            if not jumped:
+                next_offset = offset + 2
+            jumped = True
+            offset = pointer
+            continue
+        if length & 0xC0:
+            raise ValueError("invalid label")
+        offset += 1
+        labels.append(data[offset:offset + length].decode("ascii"))
+        offset += length
+    return ".".join(labels).lower(), next_offset
+
+
+def _parse_response(data, transaction_id, question):
+    if len(data) < 12:
+        return None
+    response_id, flags, qd, an, ns, ar = struct.unpack("!HHHHHH", data[:12])
+    if response_id != transaction_id or not flags & 0x8000 or flags & 0x0200:
+        return None
+    if flags & 0x000F != 0 or qd != 1:
+        return None
+    if data[12:12 + len(question)] != question:
+        return None
+    offset = 12 + len(question)
+    sections = []
+    try:
+        for count in (an, ns, ar):
+            records = []
+            for _ in range(count):
+                name, offset = _read_name(data, offset)
+                rtype, _rclass, _ttl, rdlen = struct.unpack(
+                    "!HHIH", data[offset:offset + 10]
+                )
+                offset += 10
+                rdata_offset = offset
+                rdata = data[offset:offset + rdlen]
+                offset += rdlen
+                target = None
+                if rtype == 2:  # NS
+                    target, _ = _read_name(data, rdata_offset)
+                records.append((name, rtype, rdata, target))
+            sections.append(records)
+    except (ValueError, struct.error, UnicodeDecodeError, IndexError):
+        return None
+    return sections  # answers, authority, additional
+
+
+def _query_server(server_ip, name, record_type):
+    qname = b"".join(
+        bytes([len(part)]) + part.encode("ascii") for part in name.split(".")
+    ) + b"\0"
+    question = qname + struct.pack("!HH", DNS_TYPES[record_type], 1)
+    transaction_id = random.randrange(65536)
+    packet = struct.pack("!HHHHHH", transaction_id, 0, 1, 0, 0, 0) + question
+    family = socket.AF_INET6 if ":" in server_ip else socket.AF_INET
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(DNS_TIMEOUT)
+            sock.sendto(packet, (server_ip, 53))
+            data, _ = sock.recvfrom(4096)
+    except OSError:
+        return None
+    return _parse_response(data, transaction_id, question)
+
+
+def dns_iterative_exists(record_type):
+    """ルートから委譲を辿り、レコードの有無だけを確認する。値は出さない。"""
+    servers = list(ROOT_HINTS)
+    for _depth in range(10):
+        next_servers = []
+        for server in servers:
+            parsed = _query_server(server, HOST, record_type)
+            if parsed is None:
+                continue
+            answers, authority, additional = parsed
+            if any(rtype == DNS_TYPES[record_type] for _n, rtype, _r, _t in answers):
+                return True
+            ns_targets = [t for _n, rtype, _r, t in authority if rtype == 2 and t]
+            glue = {}
+            for name, rtype, rdata, _t in additional:
+                if rtype == 1 and len(rdata) == 4:
+                    glue.setdefault(name, []).append(socket.inet_ntoa(rdata))
+                elif rtype == 28 and len(rdata) == 16:
+                    glue.setdefault(name, []).append(
+                        socket.inet_ntop(socket.AF_INET6, rdata)
+                    )
+            for target in ns_targets:
+                next_servers.extend(glue.get(target, []))
+            if not next_servers:
+                for target in ns_targets:
+                    try:
+                        for info in socket.getaddrinfo(target, 53, type=socket.SOCK_DGRAM):
+                            next_servers.append(info[4][0])
+                    except OSError:
+                        pass
+            if next_servers:
+                break
+        if not next_servers:
+            return False
+        servers = list(dict.fromkeys(next_servers))[:8]
+    return False
+
+
 def cert_days_remaining():
     """TLS 証明書の残り日数を返す。取得できなければ None。"""
     context = ssl.create_default_context()
@@ -152,17 +275,18 @@ def run_checks():
     www_ok = code == 301 and (location or "").rstrip("/") == BASE
     results["www"] = (www_ok, "本体へ転送されています" if www_ok else "転送を確認できません")
 
-    ipv4 = dns_record_exists("A")
-    ipv6 = dns_record_exists("AAAA")
-    if ipv4 and ipv6:
-        dns_text = "IPv4・IPv6 両対応"
-    elif ipv4:
-        dns_text = "IPv4 のみ確認"
-    elif ipv6:
-        dns_text = "IPv6 のみ確認"
+    ipv4 = dns_iterative_exists("A")
+    ipv6 = dns_iterative_exists("AAAA")
+    direct = dns_record_exists("A") and dns_record_exists("AAAA")
+    if ipv4 and ipv6 and direct:
+        dns_text = "IPv4・IPv6 両対応（経路・権威とも正常）"
+    elif direct:
+        dns_text = "権威は正常ですが、経路を確認できません"
+    elif ipv4 and ipv6:
+        dns_text = "経路は正常ですが、権威を直接確認できません"
     else:
         dns_text = "確認できません"
-    results["dns"] = (ipv4 and ipv6, dns_text)
+    results["dns"] = (ipv4 and ipv6 and direct, dns_text)
 
     signboard_ok = all(http_status(BASE + path)[0] == 200 for path in SIGNBOARD_PATHS)
     results["signboard"] = (
