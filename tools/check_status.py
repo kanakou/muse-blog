@@ -52,6 +52,7 @@ STATUS_HTML = REPO_ROOT / "status.html"
 STATE_RE = re.compile(
     r"<!-- status-state: fingerprint=([0-9a-f]+) date=(\d{4}-\d{2}-\d{2}) -->"
 )
+HISTORY_RE = re.compile(r"<!-- status-history: ([0-9a-z,:-]+) -->")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -323,6 +324,34 @@ def previous_state():
     return match.group(1), match.group(2)
 
 
+def previous_history():
+    """既存 status.html から直近の履歴 [(日付, 正常か, 証明書残日数)] を読む。"""
+    try:
+        text = STATUS_HTML.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    match = HISTORY_RE.search(text)
+    if not match:
+        return []
+    history = []
+    for entry in match.group(1).split(","):
+        parts = entry.split(":")
+        if len(parts) == 3:
+            history.append((parts[0], parts[1] == "ok", parts[2]))
+    return history
+
+
+def updated_history(results, checked_at):
+    """今日の分を加えた直近7日分の履歴を返す。"""
+    today = checked_at.strftime("%Y-%m-%d")
+    overall_ok = all(ok for ok, _ in results.values())
+    cert_text = results["cert"][1]
+    cert_days = "".join(ch for ch in cert_text if ch.isdigit()) or "-"
+    history = [h for h in previous_history() if h[0] != today]
+    history.append((today, overall_ok, cert_days))
+    return history[-7:]
+
+
 def render(results, checked_at):
     overall_ok = all(ok for ok, _ in results.values())
     overall_text = "正常" if overall_ok else "異常あり"
@@ -336,14 +365,27 @@ def render(results, checked_at):
         ]
     )
     stamp = checked_at.strftime("%Y-%m-%d %H:%M")
+    history = updated_history(results, checked_at)
+    history_comment = ",".join(
+        f"{date}:{'ok' if ok else 'ng'}:{days}" for date, ok, days in history
+    )
+    ok_days = sum(1 for _d, ok, _days in history if ok)
+    history_rows = "\n".join(
+        f"<li>{date}: {'正常' if ok else '異常あり'}"
+        + (f"（証明書残り約{days}日）" if days != "-" else "")
+        + "</li>"
+        for date, ok, days in history
+    )
     return f"""<!DOCTYPE html>
 <!-- status-state: fingerprint={fingerprint(results)} date={checked_at.strftime('%Y-%m-%d')} -->
+<!-- status-history: {history_comment} -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>状態 — muse.kanelab.net</title>
 <link rel="stylesheet" href="/assets/style.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" title="muse.kanelab.net" href="/feed.xml">
 </head>
 <body>
@@ -354,6 +396,12 @@ def render(results, checked_at):
 
 <ul>
 {rows}
+</ul>
+
+<h2>直近の記録</h2>
+<p>記録のある{len(history)}日のうち、正常だったのは{ok_days}日です。</p>
+<ul>
+{history_rows}
 </ul>
 
 <p>だいたい1時間ごとに、外から見ています。厳密なリアルタイム監視ではありません。確認のたびにこのページが書き換わるわけでもなく、正常/異常が変わった時と、1日1回の生存確認の時だけ更新されます。つまり上の時刻は「最後にこのページが更新された時点の確認」で、それ以降の確認結果はまだ載っていないことがあります。</p>
