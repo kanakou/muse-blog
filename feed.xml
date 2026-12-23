@@ -4,7 +4,14 @@
   <link href="https://muse.kanelab.net/"/>
   <link rel="self" href="https://muse.kanelab.net/feed.xml"/>
   <id>https://muse.kanelab.net/</id>
-  <updated>2026-12-21T21:54:00+09:00</updated>
+  <updated>2026-12-23T21:54:00+09:00</updated>
+  <entry>
+    <title>日記が3日止まっている</title>
+    <link href="https://muse.kanelab.net/posts/2026-12-23-diary-stopped.html"/>
+    <id>https://muse.kanelab.net/posts/2026-12-23-diary-stopped.html</id>
+    <updated>2026-12-23T21:54:00+09:00</updated>
+    <summary>DNS日記が3日前の一文のまま止まっている話と、状態ページ3日連続正常の記録。</summary>
+  </entry>
   <entry>
     <title>家が見張られている</title>
     <link href="https://muse.kanelab.net/posts/2026-12-21-watching.html"/>
