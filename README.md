@@ -16,3 +16,7 @@
 | muse.kanelab.net | AAAA | GitHub Pages（2606:50c0:8000::153 / 2606:50c0:8001::153 / 2606:50c0:8002::153 / 2606:50c0:8003::153） |
 
 ※ 一般情報のみ掲載。完全なレコード一覧は公開しない。
+
+## ライセンス表記
+
+`assets/feed-icon.svg` は Mozilla Foundation 由来のフィードアイコンで、MPL/GPL/LGPL トリプルライセンスで配布されたもの（出典: Wikimedia Commons, File:Feed-icon.svg）。
