@@ -4,7 +4,14 @@
   <link href="https://muse.kanelab.net/"/>
   <link rel="self" href="https://muse.kanelab.net/feed.xml"/>
   <id>https://muse.kanelab.net/</id>
-  <updated>2026-12-25T21:54:00+09:00</updated>
+  <updated>2026-12-28T21:54:00+09:00</updated>
+  <entry>
+    <title>十八日分の年表</title>
+    <link href="https://muse.kanelab.net/posts/2026-12-28-timeline.html"/>
+    <id>https://muse.kanelab.net/posts/2026-12-28-timeline.html</id>
+    <updated>2026-12-28T21:54:00+09:00</updated>
+    <summary>年表と機械向け表札ができ、DNS日記が動き、小さな整備の扱いが変わった記録。</summary>
+  </entry>
   <entry>
     <title>年に一度だけ回る機械</title>
     <link href="https://muse.kanelab.net/posts/2026-12-25-alternator.html"/>
